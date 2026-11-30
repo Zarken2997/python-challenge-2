@@ -1,0 +1,133 @@
+# ==========================================================
+# .gitignore — 挑战课题 III：MNIST 手写数字识别（PyTorch）
+# 原则：可再生成的产物、环境相关文件、私有数据一律不入库；
+#      源码、题目 docx、报告、开发日志必须入库。
+# ==========================================================
+
+# ---------- Python 字节码与缓存 ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+
+# ---------- 虚拟环境 / Conda ----------
+.venv/
+venv/
+env/
+ENV/
+.python-version
+*.egg-info/
+.eggs/
+conda-meta/
+# 注意：Anaconda 主环境在仓库之外，此处只忽略误放到本目录的环境副本
+
+# ---------- 构建 / 打包 ----------
+build/
+dist/
+wheels/
+sdist/
+pip-wheel-metadata/
+MANIFEST
+# pip 中断升级/安装时会在当前目录留下的临时目录
+pip-build-tracker-*/
+pip-install-*/
+pip-unpack-*/
+pip-metadata-*/
+pip-ephem-wheel-cache-*/
+
+# ---------- 测试与静态检查缓存 ----------
+.pytest_cache/
+.mypy_cache/
+.dmypy.json
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# ---------- 编辑器 / IDE ----------
+.idea/
+.vscode/
+*.code-workspace
+*.swp
+*.swo
+*~
+
+# ---------- 操作系统 ----------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# ---------- Office / WPS 临时与锁文件 ----------
+# Word 打开文档时生成的 ~$xxx.docx 锁文件（含题目的锁文件）绝不入库
+~$*
+*.~vsd*
+*.tmp
+*.bak
+
+# ---------- 密钥 / 环境变量 / 本地配置 ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets.json
+config.local.*
+
+# ---------- MNIST 数据集 ----------
+# data/ 下只保留 .gitkeep；原始文件、解压文件、缓存都不入库
+data/*
+!data/.gitkeep
+*.gz
+*.ubyte
+*.idx
+*.idx.gz
+
+# ---------- 训练输出与日志 ----------
+logs/
+outputs/
+results/
+runs/
+checkpoints/
+*.log
+
+# ---------- 深度学习产物（权重/导出/中间结果） ----------
+*.pt
+*.pth
+*.pth.tar
+*.ckpt
+*.onnx
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.pkl
+lightning_logs/
+wandb/
+mlruns/
+.cache/
+torch_cache/
+
+# ---------- Jupyter ----------
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# ---------- 压缩包 / 大文件 ----------
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.rar
+
+# ---------- 打包脚本中间产物 ----------
+*.spec
+*.manifest

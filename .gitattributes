@@ -1,0 +1,30 @@
+# 统一换行：文本文件入库统一为 LF，避免 Windows / Linux 协作时整文件 diff
+* text=auto eol=lf
+
+# 二进制文件：禁止任何换行或编码转换，务必显式声明
+# 题目与报告
+*.docx binary
+*.doc binary
+*.pdf binary
+# 图片与截图
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+# 模型权重与导出
+*.pt binary
+*.pth binary
+*.pth.tar binary
+*.ckpt binary
+*.onnx binary
+*.h5 binary
+*.hdf5 binary
+# MNIST 原始/解压数据
+*.gz binary
+*.ubyte binary
+*.idx binary
+# 训练中间结果与报告数据
+*.npy binary
+*.npz binary
+*.pkl binary
