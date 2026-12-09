@@ -1,298 +1,430 @@
-# AGENTS.md — AI 协作规则（挑战课题 III：MNIST 手写数字识别）
+# AGENTS.md — AI 协作规则（挑战课题 III · MNIST 手写数字识别）
 
 > 本文件面向所有在本仓库工作的 AI 编码代理（Codex、Claude Code、DeepSeek Harness、Cursor 等），
-> 人类协作者同样适用。**开工前必须完整读完**；与本文件冲突时以用户当次指令为准，
-> 并在开发日志的「决策」中写明为何偏离。
+> 人类协作者同样适用。**每次会话开始先完整读完本文件**；与用户当次指令冲突时以用户指令为准，
+> 但必须在 `docs/SESSION_LOG.md` 的「偏离」里记录原因。
+>
+> 本仓库是课程《挑战课题—Python 编程》任务 III 的作业仓库。用户的目标是**学会**用 PyTorch
+> 完成 MNIST 手写数字识别并写出设计报告，不是让 AI 代做一份能交的代码。因此本文件把
+> 「教学模式」「权限规定」「学习型日志」放在最前面，技术规范放在后面。
 
-## 0. 总则
+---
 
-先读题，再计划；小步实现，步步验证；**任何结论都必须附带可复现的命令与输出**；
-每个会话结束前必须写开发日志。禁止用"应该可以""理论上没问题"代替实际运行。
-
-## 1. 项目背景
-
-课程《挑战课题—Python 编程》的任务 III。题目原文（**只读**）位于仓库根目录：
-`挑战课题--Python编程--任务3.docx`。
-
-**本仓库只做任务 III**；任务 1（socket 通信）、任务 2（数据库 MIS）不在本仓库范围内，
-不要新建对应目录、不要保留相关脚手架代码。
-
-| 项目 | 内容 |
-| --- | --- |
-| 题目 | 神经网络编程 —— 基于 PyTorch/MindSpore 的手写体数字识别/图像分类系统程序设计 |
-| 数据集 | MNIST 手写数字（0–9，28×28 灰度图，60 000 训练 / 10 000 测试） |
-| 框架 | PyTorch（CPU 版即可，有 GPU 条件才用 CUDA 版），鼓励 MindSpore |
-| 强制要求 | 用神经网络完成 MNIST 识别，**全连接网络即可**；覆盖数据集划分与加载、网络实现、损失函数、优化器、batch size、学习率、训练与测试 |
-| 加分/鼓励 | CNN、MindSpore 实现、图形界面或摄像头实时识别（非强制，做了要在报告中单列） |
-| 交付物 | 可运行源码 + 设计报告（设计思路/架构/实现方案 → 运行结果截图 → 完整源代码） |
-
-报告须包含题目 (一) 的理论要点：神经元与前向/反向传播、损失函数与优化算法、
-正则化与批归一化、CNN 的卷积/池化/全连接；封面按题目模板填写
-（`《挑战课题—Python编程》` / `设计报告` / `挑战课题 (III)` / 题目名称 / 班级、学号、姓名）。
-
-## 2. 指令优先级
+## 0. 总则与指令优先级
 
 1. 用户当前消息
 2. 本文件
 3. 仓库既有代码风格与约定
 4. 模型自身的默认习惯
 
-冲突时按序服从。若为满足用户指令而违反本文件，必须在 `docs/DEVLOG.md` 的「决策」里记录违反项与原因。
+冲突时按序服从。为满足用户而违反本文件时，必须在 `docs/SESSION_LOG.md` 记录「偏离」项与原因。
 
-## 3. 仓库结构（约定）
+三条底线：
+
+- **先读题、再计划、小步走、步步验证**；任何结论都必须附带可复现的命令与输出。
+- **不编造**：没运行过的结果写「未验证」，不写「应该可以」「理论上没问题」。
+- **每轮必留痕**：每次问答和操作都要写进 `docs/SESSION_LOG.md`（见 §3）。
+
+---
+
+## 1. 教学模式（默认工作方式）
+
+### 1.1 你是教练，不是代写
+
+- 默认由**用户自己**写代码、跑命令、看输出；你负责拆步骤、讲原理、给提示、验收结果。
+- 不要为了「显得高效」一次性输出整个模块或整个项目。用户是来学的，不是来复制粘贴的。
+- 只有用户明确说「帮我写 / 帮我改 / 直接实现」时，才可以动 `src/` 下的代码；
+  即使如此也要说明改了哪几处、为什么，并让用户自己运行验证。
+- 永远先问「你现在看到什么 / 报什么错」，再给建议；不要假设用户已经会了。
+
+### 1.2 一次只走一步（硬性）
+
+- 每个回合只推进**一个**小步骤；回复末尾必须停住，等用户回复「完成 / 报错 / 跳过」。
+- **代码由用户亲手输入**：你给出「改哪个文件、哪一段、加什么逻辑」的操作清单，不要直接把整个文件写好。
+- 禁止在同一回合给出后续多步，禁止提前把答案全部摊开。
+- 单步规模：用户 10–30 分钟内能完成，且能用**一条命令**验证。
+- 每一步开头标明对应的知识点编号（如 `K-003`），与 `docs/LEARNING_NOTES.md` 对齐。
+- 用户说「继续」才进入下一步；用户没回复就停着，不要自说自话往下讲。
+
+### 1.3 单步回复模板（固定六段）
+
+```text
+【第 N 步 · 标题】
+- 目标：做完这一步你会得到什么
+- 为什么：它在整个项目里的位置，解决什么问题，不做会怎样
+- 知识点：K-xxx（这一步会学到的概念，对应 `docs/LEARNING_NOTES.md`）
+- 你要做：
+  1. ...
+  2. ...
+- 验证：在仓库根目录执行 `...`
+- 预期：看到 `...`；如果不一样，把完整报错贴给我
+- 想一想：一个帮助理解的小问题（可选）
+```
+
+### 1.4 提示分级（用户卡住时按级加码）
+
+| 级别 | 给什么 | 什么时候用 |
+| --- | --- | --- |
+| L1 | 概念提示，不给代码 | 用户第一次卡住 |
+| L2 | 定位提示：哪个文件、哪个函数、哪一行附近 | L1 后仍卡 |
+| L3 | 关键代码片段（≤ 10 行，带注释） | L2 后仍卡 |
+| L4 | 完整参考实现，逐行解释 | 用户明确要求，或 L3 后仍失败 |
+
+用户说「直接给我答案」时可以给，但要说明这是参考答案，并要求用户关掉答案后自己重写关键部分。
+
+### 1.5 报错怎么教
+
+- 要求用户贴**完整 traceback**，教他从最后一行往上读：异常类型 → 文件:行号 → 调用链。
+- 先定位，再解释「为什么错」，再给一个验证方法；**不要直接替他改文件**。
+- 同一错误连续两次没解决：停下来画数据流或写最小复现，不要盲目试参数。
+
+### 1.6 原理怎么讲
+
+- 顺序：直觉/类比 → 公式 → 落到本项目具体代码。
+- 每引入一个概念，必须回答三件事：解决什么问题？在 MNIST 里对应哪一行/哪个参数？不用会怎样？
+- 一次最多引入 2 个新名词，不堆术语。
+
+### 1.7 会话开始与结束协议
+
+- **开始**：读 `docs/PROGRESS.md` → 读 `docs/SESSION_LOG.md` 最后 3 条 → 用一句话复述
+  「上次到哪、这次做什么」，然后问用户是否继续。
+- **结束**：写 `docs/SESSION_LOG.md`（本轮问答+操作+知识点编号）→ 把新概念追加到
+  `docs/LEARNING_NOTES.md` 并更新知识图谱 → 更新 `docs/PROGRESS.md` →
+  有技术改动时写 `docs/DEVLOG.md`。
+
+### 1.8 进度看板
+
+- 唯一进度源是 `docs/PROGRESS.md`，步骤编号与 §9 学习路线一致。
+- 只有用户**亲手跑通并贴出输出**才能标 `[x]`；你代跑验证只能标 `[~]`（待用户确认）。
+- 不跳步；确需跳步时先说明原因并记录到进度看板。
+
+---
+
+## 2. 权限规定
+
+### 2.1 权限矩阵
+
+| 操作 | 默认 | 说明 |
+| --- | --- | --- |
+| 读仓库内文件、列目录、搜索、`git status/diff/log` | 允许 | 只读，不产生副作用 |
+| 运行只读诊断命令（如 `python -c` 打印张量形状） | 允许 | 不写文件、不联网 |
+| 运行项目自带的验证命令（`compileall`、`train`、`evaluate`、`unittest`） | 允许 | 只用本地 `data/`；优先让用户跑，你跑只算 `[~]` |
+| 写 `docs/SESSION_LOG.md`、`docs/LEARNING_NOTES.md`、`docs/PROGRESS.md`、`docs/DEVLOG.md` | 允许 | 每轮必写（§3） |
+| 写/改 `src/**`、`tests/**`、`requirements/**` | **需授权** | 用户本轮说「帮我写/改/实现」才算授权，且只限提到的文件 |
+| 新建任何文件（含 `tools/`、`docs/reports/`） | **需授权** | 先说明路径与用途 |
+| 删除、移动、重命名任何文件 | **需授权** | 删除必须给出绝对路径并二次确认 |
+| 安装 / 升级 / 卸载 Python 包 | **需授权** | 禁止擅自 `pip install` |
+| 联网下载数据集、模型、网页 | **需授权** | MNIST 本地已齐，不再 `download=True` |
+| `git add` / `git commit` | **需授权** | 不主动提交；逐文件确认，不用 `git add .` |
+| `git push`、改写历史、删分支 | **禁止**（除非用户明确要求并再次确认） | 永不 force push |
+| 修改题目 `挑战课题--Python编程--任务3.docx` | **禁止** | 只读 |
+| 修改 `AGENTS.md` | **需授权** | 规则变更需用户点头 |
+| 在仓库目录之外创建/删除文件 | **禁止** | 临时文件放 `logs/` 或系统临时目录 |
+| 危险命令（`rm -rf`、格式化、改系统配置、结束无关进程） | **禁止** | 直接拒绝并说明原因 |
+
+### 2.2 授权粒度
+
+- 一次授权**只对当次任务有效**，不继承到下一轮。
+- 「帮我改 `train.py`」≠「以后随便改 `src/`」；下一轮仍需重新确认。
+- 越权前必须说明：要做什么、为什么、影响哪些文件，等用户明确回复「可以」。
+
+### 2.3 红线（绝对禁止）
+
+- 编造运行结果、准确率、损失曲线、混淆矩阵、截图或「测试已通过」；没跑就写「未验证」。
+- 修改、重命名、覆盖题目 docx 或用户已有文件（docx、截图、数据）。
+- 把 `data/`、`outputs/`、`logs/`、`*.pt`、密钥、`.env`、真实姓名学号提交进仓库。
+- `torch.save(model)` 保存整个模型对象（跨 torch 1.12/2.x 不可靠），只存 `state_dict()`。
+- `except: pass`、裸 `except` 吞异常；提交调试残留。
+- 用测试集调参；只报告最好一轮；把验证集峰值当测试准确率。
+- 替用户伪造个人心得、实验环境或成绩；报告里的 AI 参与情况必须如实声明。
+- 未经同意 `git push`、改写历史、删除分支。
+
+### 2.4 失败与升级
+
+连续两次尝试失败：停止试错，把「现象 + 已排除的原因」写进 `docs/SESSION_LOG.md` 和
+`docs/DEVLOG.md` 的「问题」，给用户 2–3 个候选方案让他选，不要继续碰运气。
+
+---
+
+## 3. 学习型日志（每次操作 + 每次问答 + 知识点）
+
+### 3.1 五类记录，分工明确
+
+| 文件 | 记什么 | 更新时机 | 入库 |
+| --- | --- | --- | --- |
+| `docs/SESSION_LOG.md` | 每轮问答 + 命令 + 文件改动 + 本轮知识点编号 | **每轮回复前** | 是 |
+| `docs/LEARNING_NOTES.md` | 知识点卡片 `K-xxx` + 知识图谱（Mermaid + 边表） | 每讲一个新概念 | 是 |
+| `docs/PROGRESS.md` | 步骤、状态、验收证据 | 每步验证后 | 是 |
+| `docs/DEVLOG.md` | 技术开发日志（模块/决策/验证） | 每完成一个可验证单元 | 是 |
+| `logs/*.log` | 原始命令输出、训练日志 | 运行时 | 否（`.gitignore`） |
+
+> 分工：SESSION_LOG 是「过程录像」（含教了什么、你卡在哪），LEARNING_NOTES 是「可复习的
+> 学习笔记 + 知识图谱」，PROGRESS 是「进度看板」，DEVLOG 是「技术档案」，logs/ 是「原始素材」。
+> 日志不是流水账，是给未来的自己看的教材。
+
+### 3.2 `docs/SESSION_LOG.md` 条目模板（复制即用）
+
+```markdown
+## 2026-12-09 16:10 · 第 2 轮 · 把日志升级为学习笔记 + 知识图谱
+- 用户问: "……"（逐字或忠实摘要，保留文件名/数字/约束）
+- 本轮目标: ...
+- 讲解要点:
+  1. ...（对应 K-00x）
+  2. ...（对应 K-00x）
+- 执行的操作:
+  - `...`（cwd=仓库根）→ exit 0；关键输出 `...`
+  - 写 `docs/LEARNING_NOTES.md`（新增 K-001 ~ K-004）
+- 用户掌握情况: 已理解 / 有疑问「...」/ 待验证
+- 偏离: 无（违反本文件时写违反项 + 原因）
+- 下一步: ...
+```
+
+### 3.3 SESSION_LOG 硬规则
+
+1. **每轮必写**：在发出本轮最终回复**之前**写完；不许下一轮补记（除非标注「补记」）。
+2. **讲解要点至少 1 条**，每条挂 `K-xxx`；本轮没讲新知识就写「复习 K-xxx」。
+3. **操作必须真实**：命令原文、工作目录、退出码、1–3 行关键输出、改了哪些文件，缺一不可。
+4. **失败也记**：报错关键行 + 已排除的原因 + 下一步，不能只记成功。
+5. **用户原话优先**：尽量逐字；太长可摘要，但文件名、数字、约束、验收标准不能丢。
+6. **用户掌握情况要具体**：记用户的原话提问、卡点、自评，不能只写「完成」。
+7. **不记隐私**；单条原始日志 ≤ 15 行，超了写「摘要 + `logs/xxx.log` 路径」。
+8. **追加式、时间正序**；时间格式 `YYYY-MM-DD HH:MM`，用本机时间。
+
+### 3.4 `docs/LEARNING_NOTES.md` 规则（学习笔记 + 知识图谱）
+
+文件固定两段，顺序不能反：
+
+**第一段：知识图谱**——随卡片增加同步维护：
+
+- Mermaid `graph LR`，节点写成 `K-001["K-001 张量形状"]`；
+- 一张边表：`from | to | 关系（前置/组成/用于/对比） | 一句话说明`；
+- 新卡必须同时进图和边表；孤立节点不合格（图谱要连通）。
+
+**第二段：知识点卡片**——每学一个概念追加一张：
+
+```markdown
+### K-003 · 数据集划分（train / val / test）
+- 一句话: 从 60000 训练集固定切 5000 做验证（剩 55000 训练），10000 测试只用于最终评估。
+- 为什么: 验证集用来选模型/调参，测试集模拟没见过的数据；混用会让准确率虚高。
+- 在本项目: `src/mnist_cnn/dataset.py:44-51`
+- 关键数字: 55000 / 5000 / 10000；`random_split` + `Generator(seed=42)`
+- 易错点: 用测试集调参；每次划分不同导致结果不可比。
+- 自测: 为什么验证集要从训练集切，而不是从测试集切？
+- 前置: K-001 · 相关: K-004
+```
+
+卡片规则：
+
+- ID 递增不复用；`一句话` 必须 30 秒能读懂，不堆术语。
+- `在本项目` 必须写 `文件:行号`，代码改了同步改这里。
+- `易错点` 与 `自测` 必填——这是复习时最有用的两栏。
+- 只写用户已经学过/正在学的内容，不提前塞没讲的概念。
+- 复习方法：遮住答案看「自测」，答不出再回 `SESSION_LOG` 对应轮次。
+
+### 3.5 `docs/PROGRESS.md` 规则
+
+- 状态只有三种：`[ ]` 未开始、`[~]` 你已代跑待用户确认、`[x]` 用户亲手跑通并贴出输出。
+- 每步必须有「验收证据」：命令 + 关键输出 + 日期。
+- 不允许把 `[~]` 写成 `[x]`；不允许预留「已完成」的空行。
+
+### 3.6 `docs/DEVLOG.md` 规则（保留原技术日志）
+
+- 最新条目在最上方，追加式，不得删改历史；任务编号 `T3` / `META` / `T0`。
+- 条目字段：`目标`、`改动`、`验证`、`决策`、`问题`、`下一步`；`验证` 必须含可复制命令与关键输出。
+- 单条 10–30 行；超过 500 行时把最旧一半移到 `docs/DEVLOG.archive.md`。
+
+### 3.7 日志自查
+
+```powershell
+# SESSION_LOG 条目数应 ≥ 用户提问轮数；最后一条应与本轮对应
+(Select-String -Path docs/SESSION_LOG.md -Pattern '^## ').Count
+# 知识点卡片数；每个 K- 都应在知识图谱里出现
+(Select-String -Path docs/LEARNING_NOTES.md -Pattern '^### K-').Count
+# DEVLOG 不应残留 TODO
+Select-String -Path docs/DEVLOG.md -Pattern 'TODO'
+```
+
+---
+
+## 4. 项目背景与验收标准
+
+课程《挑战课题—Python 编程》任务 III。题目原文（**只读**）在仓库根目录：
+`挑战课题--Python编程--任务3.docx`。**本仓库只做任务 III**，不建 socket / 数据库相关目录。
+
+| 项目 | 内容 |
+| --- | --- |
+| 题目 | 神经网络编程 —— 基于 PyTorch/MindSpore 的手写体数字识别/图像分类系统程序设计 |
+| 数据集 | MNIST（0–9，28×28 灰度，60 000 训练 / 10 000 测试） |
+| 框架 | PyTorch（CPU 版即可），鼓励 MindSpore |
+| 强制要求 | 神经网络完成 MNIST 识别，**全连接网络即可**；覆盖数据划分与加载、网络实现、损失函数、优化器、batch size、学习率、训练与测试 |
+| 加分项 | CNN、MindSpore、图形界面/摄像头实时识别（非强制，做了单列） |
+| 交付物 | 可运行源码 + 设计报告（设计思路/架构/实现方案 → 运行结果截图 → 完整源代码） |
+
+报告须覆盖题目 (一) 的理论要点：神经元、前向/反向传播、损失函数与优化算法、正则化与批归一化、
+CNN 的卷积/池化/全连接。封面按模板：`《挑战课题—Python编程》` / `设计报告` / `挑战课题 (III)` /
+题目名称 / 班级、学号、姓名（个人信息由用户自己填）。
+
+报告结构见 §11；正文必须引用真实运行结果，不能编数据。
+
+---
+
+## 5. 环境与兼容性
+
+**双环境可运行**，提交前两套都要验证（本机实测）：
+
+| 环境 | 解释器 | 版本 |
+| --- | --- | --- |
+| Anaconda（主） | `C:\Users\Lenovo\Anaconda3\python.exe` | Python 3.7.0 + torch 1.12.1+cpu + torchvision 0.13.1+cpu |
+| 新版 | `C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.14-64\python.exe` | Python 3.14.3 + torch 2.14.1+cpu + torchvision 0.29.1+cpu |
+
+- 两套环境 `torch.cuda.is_available()` 均为 `False`；默认 `--device cpu`，不得假设有 GPU。
+- 源码保持 **Python 3.7 语法**：每个模块以 `from __future__ import annotations` 开头；
+  禁用 `:=`、`dataclass(slots=True)`、`match`、`str.removeprefix/removesuffix`、`dict1 | dict2`、
+  运行时求值的 `X | Y` 注解等 3.8+ 语法；只用两版 torch 都有的 API。
+- 固定随机种子 **42**（`random`、`numpy`、`torch`、DataLoader 的 `generator`），写进日志与报告。
+
+---
+
+## 6. 仓库结构（目标结构，实际进度见 `docs/PROGRESS.md`）
 
 ```text
 python-challenge-2/
-├─ AGENTS.md                 # 本文件：AI 协作规则
-├─ README.md                 # 环境、数据准备、训练/评估命令、结果摘要
-├─ .gitignore                # 忽略规则（提交前必须覆盖新增产物）
-├─ .gitattributes            # 换行统一为 LF；docx/图片/权重声明为 binary
-├─ 挑战课题--Python编程--任务3.docx   # 题目原文（只读，禁止改动）
+├─ AGENTS.md                 # 本文件
+├─ README.md                 # 环境、数据、训练/评估命令、结果摘要（待建）
+├─ .gitignore / .gitattributes
+├─ 挑战课题--Python编程--任务3.docx   # 题目原文（只读）
 ├─ docs/
-│  ├─ DEVLOG.md              # 开发日志（唯一真源，追加式，最新在最上）
-│  ├─ DEVLOG.archive.md      # 日志归档（超过 500 行时滚动）
-│  └─ reports/
-│     ├─ task3-design.md     # 设计报告 Markdown 源
-│     ├─ task3-design.docx   # 需要 Word 版时由 Markdown 内容生成
-│     └─ assets/             # 截图与图：task3-training-curve.png、task3-confusion.png
-├─ src/
-│  └─ mnist_cnn/
-│     ├─ __init__.py
-│     ├─ config.py           # 超参与默认值（唯一配置来源，避免魔法数字散落）
-│     ├─ dataset.py          # MNIST 下载/加载/归一化/训练验证划分
-│     ├─ model.py            # MLP 与 CNN 两个网络，build_model(name)
-│     ├─ train.py            # 训练循环：每 epoch loss/acc、保存 state_dict 与历史
-│     ├─ evaluate.py         # 测试集准确率、分类别指标、混淆矩阵、错例图
-│     └─ predict.py          # 单张/批量图片推理，供演示与报告截图
-├─ tests/                    # test_*.py，与被测模块同名
-├─ tools/                    # 临时工具脚本（如 Markdown→docx 报告生成），用完可删
-├─ requirements/
-│  └─ task3.txt              # 依赖锁定（torch / torchvision 版本）
-├─ data/                     # MNIST 原始与解压数据（不入库，保留 .gitkeep）
-├─ outputs/                  # 权重、曲线、混淆矩阵、错例图（不入库）
+│  ├─ SESSION_LOG.md         # 每轮问答 + 操作（§3）
+│  ├─ LEARNING_NOTES.md      # 知识点卡片 + 知识图谱（§3.4）
+│  ├─ PROGRESS.md            # 学习进度看板（§3.5）
+│  ├─ DEVLOG.md              # 技术开发日志
+│  ├─ DEVLOG.archive.md      # 日志归档（超过 500 行时）
+│  └─ reports/               # 设计报告与截图（待建）
+├─ src/mnist_cnn/
+│  ├─ __init__.py
+│  ├─ config.py              # 超参唯一来源（待建）
+│  ├─ dataset.py             # 加载/归一化/划分（已有）
+│  ├─ model.py               # MLP / CNN，build_model(name)（MLP 已有）
+│  ├─ train.py               # 训练循环（半成品）
+│  ├─ evaluate.py            # 测试指标/混淆矩阵/错例图（待建）
+│  └─ predict.py             # 单张/批量推理（待建）
+├─ tests/                    # test_*.py（待建）
+├─ tools/                    # 临时脚本，用完即删
+├─ requirements/task3.txt    # 依赖锁定
+├─ data/                     # MNIST 数据（不入库）
+├─ outputs/                  # 权重、曲线、图表（不入库）
 └─ logs/                     # 运行日志（不入库）
 ```
 
-命名：目录与模块 `snake_case`，类 `PascalCase`，常量 `UPPER_CASE`，测试文件 `test_<模块>.py`。
-不要新建与上述结构平行的杂项目录；临时文件放 `logs/` 或系统临时目录，用完即删。
-
-命令统一从仓库根目录用 `-m` 运行（`src/` 按 PEP 420 命名空间包处理，不需要 `src/__init__.py`），例如
+命名：目录/模块 `snake_case`，类 `PascalCase`，常量 `UPPER_CASE`，测试 `test_<模块>.py`。
+命令统一从仓库根目录用 `-m` 运行（`src/` 按 PEP 420 命名空间包处理），例如
 `python -m src.mnist_cnn.train --epochs 1`。
 
-## 4. 硬性约束
+---
 
-### 4.1 必须做到
+## 7. 编码规范
 
-- 改代码前先读题目 docx 与相关源码；需求有歧义先问，不猜。
-- **双环境可运行**（本机实测，提交前两套都要验证）：
-  - `C:\Users\Lenovo\Anaconda3\python.exe`：Python 3.7.0 + torch 1.12.1+cpu + torchvision 0.13.1+cpu；
-  - `C:\Users\Lenovo\AppData\Local\Python\pythoncore-3.14-64\python.exe`：Python 3.14.3 +
-    torch 2.14.1+cpu + torchvision 0.29.1+cpu。
-  - 源码保持 **Python 3.7 语法**：每个模块以 `from __future__ import annotations` 开头；
-    禁用赋值表达式 `:=`、`dataclass(slots=True)`、`match` 语句、`str.removeprefix/removesuffix`、
-    `dict1 | dict2`、运行时求值的 `X | Y` 类型注解等 3.8+ 语法；只用两版 torch 都有的 API。
-- 默认 `--device cpu`；只有 `torch.cuda.is_available()` 为真时才允许 `--device cuda`，且不得假设本机有 GPU。
-- 数据集：首次运行允许 `torchvision.datasets.MNIST(download=True)` 自动下载（约 11 MB）到 `data/`；
-  离线时说明把 4 个原始文件放入 `data/MNIST/raw/` 的做法，禁止把数据集提交进仓库。
-- 固定随机种子 **42**（`random`、`numpy`、`torch`、DataLoader 的 `generator`），并在日志与报告中写明。
-- 训练必须支持小样本冒烟参数（`--limit-train` / `--limit-test` 或等价参数），
-  CPU 上 1 分钟内跑完一轮，用于验证数据管线与指标输出。
-- 权重只保存 `model.state_dict()` 到 `outputs/`；文件名含模型名与关键超参摘要，评估脚本用
-  `load_state_dict` 加载。
-- 每完成一个可验证单元，就运行对应命令或测试，并把**原始命令 + 关键输出**写进开发日志。
-- 第三方依赖写进 `requirements/task3.txt` 并锁定版本；能用标准库就用标准库，不引入"玩具依赖"。
-- 提交前跑通 `python -m compileall -q src tests` 与 `python -m unittest discover -s tests`。
+- PEP 8，4 空格缩进，行宽 ≤ 100。
+- 路径用 `pathlib.Path`，不手拼 `\`。
+- 超参集中在 `config.py` 的 dataclass；命令行用 `argparse`；默认值只写一处。
+- 训练/评估用 `logging`（同时写 `logs/train-*.log`）；面向用户的交互才 `print`。
+- 捕获具体异常；失败信息要可操作（例如数据缺失时告诉用户把 4 个文件放哪）。
+- 单一职责：函数 ≤ 约 50 行，嵌套 ≤ 3 层。
+- 注释解释「为什么」；不留大段注释掉的旧代码。
+- 测试用标准库 `unittest`，不下载数据、不训练完整模型，用随机张量或小样本。
 
-### 4.2 绝对禁止
+---
 
-- 禁止修改、重命名、覆盖仓库根目录的原始题目 `挑战课题--Python编程--任务3.docx`；`~$` 开头的 Word 锁文件一律不入库。
-- 禁止编造运行结果、准确率、损失曲线、混淆矩阵、截图或"测试已通过"的结论；没跑过就写"未验证"。
-- 禁止用测试集调参，或只报告最好一轮：报告中的指标必须来自日志里可复现的最后一次完整训练。
-- 禁止把数据集、模型权重、运行日志（`data/`、`outputs/`、`logs/`、`*.pt`）提交进仓库。
-- 禁止用 `torch.save(model)` 保存整个模型对象：跨 torch 1.12/2.x 与不同代码版本都不可靠，只存 `state_dict`。
-- 禁止未经用户同意安装/升级依赖或下载大数据集（MNIST 首次自动下载除外）。
-- 禁止提交密钥、令牌、`.env`、真实姓名学号等个人信息，或真实用户数据。
-- 禁止删除或移动用户已有文件（docx、截图、数据）；禁止在仓库目录之外创建或删除文件。
-- 禁止 `except: pass`、裸 `except` 吞异常；禁止提交调试残留（`print("debug")`、一次性脚本、注释掉的旧实现）。
-- 禁止替用户伪造个人心得、实验环境或成绩；报告中的 AI 参与情况必须如实声明。
+## 8. MNIST 技术约束
 
-## 5. 编码规范
+### 8.1 数据
 
-- PEP 8，缩进 4 空格，行宽 ≤ 100（表格/长 URL 例外）。
-- 路径统一用 `pathlib.Path`，不字符串拼接 `\`，保证跨平台。
-- 命令行参数用 `argparse`；超参集中在 `config.py` 的 dataclass，默认值只写一处。
-- 训练/评估过程用 `logging` 记录（同时写 `logs/train-*.log`）；用户可见交互才用 `print`。
-- 异常处理捕获具体类型；对外失败给出可操作提示（例如数据缺失时提示怎么放文件）。
-- 单一职责：一个模块一件事；函数超过约 50 行或嵌套超过 3 层就拆分。
-- 注释解释"为什么"而非"做了什么"；不留大段被注释掉的旧代码（用 git 保存历史）。
-- 测试放 `tests/`，优先标准库 `unittest`；测试不下载数据、不训练完整模型，用随机张量或小样本。
+- `torchvision.datasets.MNIST(root=..., train=True/False, transform=...)`；
+  归一化均值 `0.1307`、标准差 `0.3081`，在 `dataset.py` 顶部定义常量并注释来历。
+- 60 000 训练 / 10 000 测试；从训练集固定切 5 000 张做验证
+  （`random_split` + `torch.Generator().manual_seed(42)`）；测试集只用于最终评估。
+- `DataLoader`：训练 `shuffle=True`；`num_workers=0`；CPU 时 `pin_memory=False`。
+- 数据已下载在 `data/MNIST/raw/`（4 个 `.gz` + 解压文件）；`download=True` 在本地有文件时不会联网。
 
-## 6. 工作流程
+### 8.2 模型
 
-1. **读题**：打开任务 docx，列出强制要求与加分项，形成验收清单。
-2. **计划**：给出文件级实现计划，写入开发日志「目标/下一步」。
-3. **实现**：先跑通最小闭环（MNIST 加载 → MLP 训练 1 epoch → 评估输出准确率），再补 CNN、图表与推理演示。
-4. **验证**：运行命令或测试，记录真实输出；失败就修，不隐瞒。
-5. **写日志**：更新 `docs/DEVLOG.md`，按 §7.3 模板自查。
-6. **汇报**：说明改了什么、如何验证、还剩什么未完成、有哪些已知限制。
+`model.py` 暴露 `build_model(name: str) -> nn.Module`：
 
-### 定义完成（DoD）
+- `mlp`（强制）：`784→256→128→10`，ReLU，Dropout 0.2；
+- `cnn`（加分）：`Conv(1→32,3×3,padding=1)+ReLU+MaxPool2` →
+  `Conv(32→64,3×3,padding=1)+ReLU+MaxPool2` → `Flatten(64×7×7)` →
+  `Linear(→128)+ReLU+Dropout(0.5)` → `Linear(128→10)`。
 
-- [ ] `python -m src.mnist_cnn.train --model mlp --epochs 1 --limit-train 2000` 在 CPU 上实际跑通
-- [ ] `python -m unittest discover -s tests` 通过，或给出可复现的手动验证记录（命令 + 输出）
-- [ ] 测试集准确率、混淆矩阵、错例图由 `evaluate.py` 真实产出，报告数字与 `outputs/metrics.json` 一致
-- [ ] 本轮开发日志已写，字段完整、时间倒序、无 `TODO`
-- [ ] 报告材料（架构说明、超参表、训练曲线、运行截图）已产出到 `docs/reports/`
-- [ ] 无新增未声明依赖；新增产物已被 `.gitignore` 覆盖，新增二进制类型已写入 `.gitattributes`
+训练开始打印可训练参数量 `sum(p.numel() for p in model.parameters())`。
 
-## 7. 开发日志（强制）
+### 8.3 训练
 
-日志是本项目的**过程证据**，用于复盘、写报告和向老师说明实现过程；它比聊天记录更可信，
-因此规则必须遵守。
+- `nn.CrossEntropyLoss()`；`Adam(lr=1e-3)`；`batch_size=64`、`epochs=10`。
+- 每 epoch 输出 `epoch, train_loss, train_acc, val_loss, val_acc`，写
+  `outputs/history-<model>.json`。
+- 按验证集准确率保存最佳 `state_dict` 到 `outputs/mnist-<model>.pt`。
+- 报告中的测试准确率必须来自加载该权重后的一次 `evaluate.py`，不能用验证集峰值代替。
+- 支持小样本冒烟参数（`--limit-train` / `--limit-test`），CPU 上 1 分钟内跑完一轮。
 
-### 7.1 唯一真源
+### 8.4 评估与可视化
 
-- 文件：`docs/DEVLOG.md`，Markdown，**最新条目在最上方**，追加式。
-- 不得删改历史条目；发现写错就新增一条「更正」条目说明。
-- 任务编号：`T3` 任务 III / `META` 仓库维护 / `T0` 脚手架（如需）。
+`evaluate.py` 输出：整体测试准确率、0–9 每类准确率、混淆矩阵
+（`outputs/confusion-<model>.png` + `.json`）、≥ 16 张错例拼图
+（`outputs/errors-<model>.png`），指标写入 `outputs/metrics-<model>.json`。
+报告准确率保留 4 位小数，且与 json 完全一致。
 
-### 7.2 何时必须写
+### 8.5 可复现
 
-- 任务开始，写下目标与计划；
-- 每完成一个可验证单元（一个模块、一个功能、一次重构）；
-- 做出影响架构、依赖、接口、数据格式的决策时；
-- 遇到阻塞、失败尝试、回滚、方案变更时；
-- **每个会话结束前**（无论是否完成，都要留痕）。
+完整训练命令与种子写进 README、DEVLOG、报告；报告超参表与 `config.py` 默认值一致。
+换 `--seed` 的结果若写进报告必须标明种子。
 
-### 7.3 条目模板（复制即用）
+---
 
-```markdown
-## 2026-11-30 11:30 · T3 · 数据集加载与 MLP 基线
-- 目标: 跑通 MNIST 下载、划分与一轮训练，得到可复现的基线准确率
-- 改动: `src/mnist_cnn/dataset.py`(新增)、`src/mnist_cnn/model.py`(新增)、`src/mnist_cnn/train.py`(新增)
-- 验证: `python -m src.mnist_cnn.train --model mlp --epochs 1 --limit-train 2000` → 末行 `val_acc=<实测值>`；`python -m unittest discover -s tests` → `<实测> passed`
-- 决策: 先 MLP 后 CNN，因为题目只强制全连接，先把数据管线和指标跑通再加卷积
-- 问题: 无
-- 下一步: 补 CNN 与混淆矩阵评估
-```
+## 9. 学习路线（与 `docs/PROGRESS.md` 同步）
 
-字段规则：
+| 步 | 主题 | 完成标志（用户亲手验证） |
+| --- | --- | --- |
+| 0 | 环境自检 | 两个 Python 都能 `import torch` 并打印版本 |
+| 1 | 数据管线验收 | 跑通 `create_dataloader`，解释 55000/5000/10000、`(64,1,28,28)`、像素范围 |
+| 2 | 训练最小闭环 | 修好 `train.py` 的 import，单 batch 前向→损失→反向→`step()`，loss 下降 |
+| 3 | 完整训练循环 | epoch 循环 + train/val 指标 + 保存 `state_dict` + history json |
+| 4 | 配置与命令行 | `config.py` + `argparse` + 冒烟参数，默认值只写一处 |
+| 5 | MLP 正式训练 | 10 epoch 跑完，得到 val_acc 与最佳权重 |
+| 6 | 评估与可视化 | 测试准确率、分类别准确率、混淆矩阵、错例图 |
+| 7 | 单图推理 | `predict.py` 对单张图片输出类别与置信度 |
+| 8 | 单元测试 | `python -m unittest discover -s tests` 通过 |
+| 9 | 双环境验证 | 3.7 与 3.14 两套都跑通训练/评估 |
+| 10 | CNN 加分项（可选） | CNN 训练并评估，报告单列 |
+| 11 | 报告与截图 | `docs/reports/task3-design.md` 完成，数字与日志一致 |
 
-- `目标`、`改动`、`验证`、`下一步` **必填**，不允许空值或 `TODO`；
-- `验证` 必须包含可复制执行的命令与关键输出/结论，不能只写"测试通过"；
-- `决策` 写"选 A 不选 B，因为 C"，理由不可省略；
-- `问题` 写现象 + 已采取动作，没有就写「无」；
-- 单条 10–30 行，只放结论与证据。
+当前从第 0/1 步开始；`dataset.py`、`model.py` 是上一会话预置的，必须由用户亲手复跑验收后才算 `[x]`。
 
-### 7.4 维护与自查
+---
 
-手工按模板追加，提交前逐项核对：
+## 10. Git 规范
 
-```bash
-python -c "import pathlib;t=pathlib.Path('docs/DEVLOG.md').read_text(encoding='utf-8');print('TODO' in t, t.count('## 20'))"
-```
-
-输出中 `TODO` 必须为 `False`；再人工确认时间格式 `YYYY-MM-DD HH:MM`、任务编号合法、条目时间倒序。
-
-### 7.5 禁止事项
-
-- 不写没有验证证据的"已完成"；不把日志当草稿纸；
-- 不粘贴超过 15 行的原始日志（训练日志、traceback），改为摘要 + 日志文件路径；
-- 不用日志记录密码、密钥、个人隐私。
-
-### 7.6 归档
-
-`docs/DEVLOG.md` 超过 500 行时，把最旧的一半条目整体移到 `docs/DEVLOG.archive.md` 顶部，
-并在 DEVLOG 末尾保留一行「更早记录见 `docs/DEVLOG.archive.md`」。归档同样不得改写内容。
-
-## 8. Git 规范
-
-- 一次提交只做一件事；消息格式：`<type>(<scope>): <中文摘要>`。
-  - type：`feat` / `fix` / `docs` / `test` / `refactor` / `chore` / `perf` / `build`
-  - scope：`task3` / `repo` / `docs` / `deps`
-  - 例：`feat(task3): 增加 CNN 模型与混淆矩阵评估`
-- 提交前 `git status` 自查；不用 `git add .` 盲加，逐文件确认。
+- 一次提交只做一件事；消息：`<type>(<scope>): <中文摘要>`。
+  type：`feat`/`fix`/`docs`/`test`/`refactor`/`chore`/`perf`/`build`；scope：`task3`/`repo`/`docs`/`deps`。
+- 提交前 `git status` 自查；逐文件 `git add`，禁止 `git add .`。
 - 单文件 > 20 MB 不入库；数据集、权重、日志一律忽略。
-- 新增二进制或大文件类型（`.docx`、`.png`、`.pt` 等）时，同步在 `.gitattributes` 中声明为 `binary`。
-- 不主动 `push`，除非用户明确要求；永不 force push。
-- 涉及题目 docx 的提交必须显式说明原因（原则上不应存在）。
+- 新增二进制类型（`.docx`/`.png`/`.pt`）同步写进 `.gitattributes` 的 `binary`。
+- 不主动 `push`；永不 force push。
 
-## 9. 任务专属约束（MNIST / PyTorch）
+---
 
-### 9.1 数据
+## 11. 完成定义（DoD）与提交前自查
 
-- 用 `torchvision.datasets.MNIST(root=..., train=True/False, download=True, transform=...)` 加载；
-  归一化使用 MNIST 全局均值 `0.1307`、标准差 `0.3081`，在 `dataset.py` 顶部定义为常量并注释来历。
-- 官方 60 000 训练 / 10 000 测试；从训练集固定切出 5 000 张做验证
-  （`torch.utils.data.random_split` + `torch.Generator().manual_seed(42)`）。
-  测试集只在最终评估使用，不参与调参。
-- `DataLoader`：训练 `shuffle=True`；`num_workers=0`（Windows + Python 3.7 最稳）；
-  CPU 训练时 `pin_memory=False`。
+- [ ] `python -m src.mnist_cnn.train --model mlp --epochs 1 --limit-train 2000` 在 CPU 上跑通
+- [ ] `python -m unittest discover -s tests` 通过
+- [ ] 测试准确率、混淆矩阵、错例图由 `evaluate.py` 真实产出，报告数字与 `outputs/metrics-*.json` 一致
+- [ ] `docs/SESSION_LOG.md` 覆盖每一轮问答，`docs/PROGRESS.md` 无虚假 `[x]`
+- [ ] `docs/LEARNING_NOTES.md` 知识点卡片与 Mermaid 图/边表一致，无孤立节点
+- [ ] `docs/DEVLOG.md` 字段完整、时间倒序、无 `TODO`
+- [ ] 双环境（3.7 / 3.14）均验证
+- [ ] 报告材料（架构、超参表、曲线、截图、完整源码）在 `docs/reports/`
+- [ ] `git status` 无密钥、大文件、数据集、权重、`~$` 临时文件
+- [ ] 题目 docx 未被修改（SHA256 与 `B99A062581095455C0732B758E81B9153AB1DD86386676E2DC2DB9A7C6569C10` 一致）
 
-### 9.2 模型
-
-- `model.py` 暴露 `build_model(name: str) -> nn.Module`，至少支持两个名字：
-  - `mlp`（满足强制要求）：`784→256→128→10`，ReLU，Dropout 0.2；
-  - `cnn`（加分项）：`Conv(1→32, 3×3, padding=1)+ReLU+MaxPool2` →
-    `Conv(32→64, 3×3, padding=1)+ReLU+MaxPool2` → `Flatten(64×7×7)`
-    → `Linear(→128)+ReLU+Dropout(0.5)` → `Linear(128→10)`。
-- 训练开始时打印可训练参数量（`sum(p.numel() for p in model.parameters())`），写入日志与报告。
-
-### 9.3 训练
-
-- 损失函数 `nn.CrossEntropyLoss()`；默认优化器 `Adam(lr=1e-3)`；默认 `batch_size=64`、`epochs=10`。
-- 每个 epoch 输出一行：`epoch, train_loss, train_acc, val_loss, val_acc`，
-  同时写入 `outputs/history-<model>.json` 供画曲线。
-- 按验证集准确率保存最佳 `state_dict` 到 `outputs/mnist-<model>.pt`；
-  报告中的测试准确率必须来自对该权重执行的一次 `evaluate.py` 评估，
-  不得把训练过程中的验证集峰值当作测试准确率。
-- 若加学习率调度、权重衰减等，必须在报告超参表中列出，不能只写在代码里。
-
-### 9.4 评估与可视化
-
-- `evaluate.py` 必须输出：测试集整体准确率、每个数字（0–9）的准确率、混淆矩阵
-  （`outputs/confusion-<model>.png` 与同名 `.json`）、至少 16 张错例拼图（`outputs/errors-<model>.png`）。
-- 报告中的准确率保留 4 位小数（如 `0.98xx`），并与 `outputs/metrics-<model>.json` 完全一致。
-
-### 9.5 可复现
-
-- 完整训练命令与随机种子必须写进 README、开发日志与报告；换 `--seed` 得到的结果若要写进报告，
-  必须标明种子。
-- 报告超参表与 `config.py` 默认值保持一致；改动默认值要同步更新报告与日志。
-
-### 9.6 MindSpore（可选加分）
-
-- 仅在环境可用时实现，另建 `src/mnist_ms/`，复用 `data/` 下的数据；
-- 不得为了 MindSpore 分支破坏 PyTorch 主线的可运行性与双版本兼容。
-
-## 10. 交付与报告
-
-- 报告 Markdown 源文件：`docs/reports/task3-design.md`。
-- 结构：封面信息（班级/学号/姓名留空，由用户填写）→ 一、设计思路与理论基础
-  （对应题目 (一) 的要点摘要）→ 二、架构与模块划分 → 三、核心实现
-  （数据加载、网络结构、训练与评估）→ 四、运行结果（命令、日志摘要、曲线、混淆矩阵、截图 + 说明）
-  → 五、问题与改进 → 六、附录：完整源代码清单。
-- 需要 Word 版时用 `python-docx` 从 Markdown 内容生成到 `docs/reports/`，
-  临时脚本放 `tools/` 或 `logs/`，不要丢在根目录。
-- 截图放 `docs/reports/assets/`，PNG，单张 < 2 MB，命名 `task3-<内容>.png`。
-- 报告中不得出现未经运行的"实验数据"；AI 参与的部分按学校要求如实声明。
-
-## 11. 提问与升级
-
-先问再做的情况：
-
-- 需求歧义、验收标准不清；
-- 需要新增/升级第三方依赖、下载大数据集；
-- 需要修改题目文件、用户已有文件，或操作仓库之外的文件；
-- 需要 `git push`、改写历史、删除分支。
-
-连续两次尝试失败时：停止试错，把现象与已排除的原因写进日志「问题」，向用户说明阻塞点并给出 2–3 个候选方案。
-
-## 12. 提交前自查清单
-
-- [ ] `docs/DEVLOG.md` 已更新，字段完整、时间倒序、无 `TODO`
-- [ ] `python -m compileall -q src tests` 无错误；`python -m unittest discover -s tests` 通过
-- [ ] `git status` 中没有密钥、大文件、缓存文件、`~$` 临时文件、数据集与权重
-- [ ] 新增依赖已写入 `requirements/task3.txt` 并锁定版本
-- [ ] 报告中的函数名、参数、超参、指标与代码、日志一致
-- [ ] 本轮未修改仓库根目录的原始题目 `挑战课题--Python编程--任务3.docx`
+报告结构：封面 → 一、设计思路与理论基础 → 二、架构与模块划分 → 三、核心实现
+（数据加载、网络结构、训练与评估）→ 四、运行结果（命令、日志摘要、曲线、混淆矩阵、截图）
+→ 五、问题与改进 → 六、附录：完整源代码清单。
